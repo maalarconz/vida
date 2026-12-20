@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vida en píxeles</title>
+<meta name="claude:search" content="Simulador de vida artificial en una cuadrícula de píxeles. Defines especies de colores, les das reglas para moverse, multiplicarse, comer o desaparecer según sus vecinos, edad y hambre, y ves cómo evoluciona la población. Parecido a un autómata celular o al Juego de la vida, con reglas que se guardan y se vuelven a abrir.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d0f0e);--ink:light-dark(#141614,#ecefe9);--soft:light-dark(#5b615a,#a5aca3);--line:light-dark(#dfe3dc,#2a2f2a);--card:light-dark(#f4f6f2,#171a17);--acc:light-dark(#11823b,#5fe08a);--accink:light-dark(#ffffff,#08210f);--warn:light-dark(#c0362c,#ff7b70)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Atkinson Hyperlegible",system-ui,sans-serif;overflow-x:clip}
+header{padding:20px clamp(16px,3vw,32px) 8px;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px}
+h1{font:700 clamp(32px,5vw,48px)/1.05 "Pixelify Sans",system-ui,sans-serif;margin:0}
+header p{margin:0;color:var(--soft);max-width:62ch}
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,440px);gap:20px;padding:12px clamp(16px,3vw,32px) 40px;max-width:1600px}
+@media(max-width:980px){main{grid-template-columns:minmax(0,1fr)}}
+button,select,input{font:inherit;font-size:16px;color:inherit}
+button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);cursor:pointer}
+button:hover{border-color:var(--soft)}
+button.main{background:var(--acc);color:var(--accink);border-color:var(--acc);font-weight:700}
+button.icon{min-width:40px;min-height:40px;padding:0 8px}
+button.danger{color:var(--warn)}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+select,input[type=number],input[type=text]{min-height:40px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 8px}
+input[type=number]{width:4.6em}
+input[type=color]{width:44px;height:40px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:2px}
+label{color:var(--soft)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+.bar .gen{margin-left:auto;font:500 20px "Pixelify Sans",sans-serif}
+.view{overflow:auto;border-radius:12px;background:var(--card);max-height:78vh;border:1px solid var(--line)}
+canvas#cv{display:block;touch-action:none;cursor:crosshair}
+.brush{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 10px}
+.chip{display:inline-flex;align-items:center;gap:8px;min-height:40px}
+.chip i{width:16px;height:16px;border-radius:3px;display:inline-block;border:1px solid #0003}
+.chip[aria-pressed=true]{border:2px solid var(--ink);font-weight:700}
+.pop{margin-top:14px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;margin-bottom:6px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend b{font:500 18px "Pixelify Sans",sans-serif}
+#chart{width:100%;height:120px;display:block;background:var(--card);border-radius:10px}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:14px;overflow-x:auto}
+.tabs button{border:0;border-radius:10px 10px 0 0;background:none;font-weight:700;color:var(--soft);white-space:nowrap}
+.tabs button[aria-selected=true]{color:var(--ink);box-shadow:inset 0 -3px var(--acc)}
+.sp{border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:14px;background:var(--card)}
+.sp>.row:first-child input[type=text]{flex:1;font-weight:700}
+.sp h3{font-size:14px;margin:12px 0 6px;color:var(--soft);font-weight:700}
+.rule{border-top:1px dashed var(--line);padding:8px 0;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.rule .w{color:var(--soft);font-size:14px}
+.rule .tools{margin-left:auto;display:flex;gap:4px}
+.hint{color:var(--soft);font-size:14px;margin:6px 0 12px}
+.field{display:grid;grid-template-columns:10em minmax(0,1fr);gap:8px;align-items:center;margin-bottom:10px}
+.saved{list-style:none;padding:0;margin:10px 0}
+.saved li{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.saved li span{flex:1;min-width:10em}
+.saved small{display:block;color:var(--soft)}
+#msg{min-height:1.5em;color:var(--acc);font-weight:700}
+[hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Vida en píxeles</h1>
+  <p>Crea especies de colores, dales reglas y mira cómo se mueven, se multiplican y desaparecen. Pinta sobre la cuadrícula con el ratón o el dedo.</p>
+</header>
+<main>
+  <section>
+    <div class="bar">
+      <button id="play" class="main">▶ Iniciar</button>
+      <button id="stepBtn">Paso</button>
+      <button id="rand">Repoblar al azar</button>
+      <button id="clear">Vaciar</button>
+      <label class="row">Velocidad <input id="speed" type="range" min="1" max="60" value="12" aria-label="Generaciones por segundo"></label>
+      <span class="gen" id="gen">Gen. 0</span>
+    </div>
+    <div class="brush" id="brush"></div>
+    <div class="view"><canvas id="cv"></canvas></div>
+    <div class="pop">
+      <div class="legend" id="legend"></div>
+      <canvas id="chart"></canvas>
+    </div>
+  </section>
+
+  <aside>
+    <div class="tabs" role="tablist">
+      <button role="tab" data-tab="rules" aria-selected="true">Especies y reglas</button>
+      <button role="tab" data-tab="world" aria-selected="false">Cuadrícula</button>
+      <button role="tab" data-tab="save" aria-selected="false">Guardar y abrir</button>
+    </div>
+
+    <div id="tab-rules">
+      <div class="row" style="margin-bottom:8px">
+        <label for="preset">Ejemplo</label>
+        <select id="preset"></select>
+        <button id="loadPreset">Cargar</button>
+      </div>
+      <p class="hint">Cada turno, cada organismo lee sus reglas de arriba abajo y hace la primera que se cumpla (si la suerte acompaña según la probabilidad). Si una acción no se puede hacer, por ejemplo moverse sin hueco libre, pasa a la siguiente regla.</p>
+      <div id="species"></div>
+      <button id="addSp" class="main">+ Añadir especie</button>
+    </div>
+
+    <div id="tab-world" hidden>
+      <div class="field"><label for="w">Ancho (celdas)</label><input id="w" type="number" min="5" max="400"></div>
+      <div class="field"><label for="h">Alto (celdas)</label><input id="h" type="number" min="5" max="400"></div>
+      <div class="field"><label for="cell">Tamaño de píxel</label><div class="row"><input id="cell" type="range" min="2" max="30"><span id="cellv"></span></div></div>
+      <div class="field"><label for="neigh">Vecinos</label><select id="neigh"><option value="moore">8 (incluye diagonales)</option><option value="vn">4 (arriba, abajo, lados)</option></select></div>
+      <div class="field"><label for="wrap">Bordes</label><select id="wrap"><option value="1">Se conectan (mundo redondo)</option><option value="0">Son paredes</option></select></div>
+      <div class="field"><label for="bg">Color del fondo</label><input id="bg" type="color"></div>
+      <div class="field"><label for="lines">Líneas de cuadrícula</label><select id="lines"><option value="0">No</option><option value="1">Sí</option></select></div>
+      <button id="applySize" class="main">Aplicar tamaño</button>
+      <p class="hint">Cambiar ancho o alto vacía la cuadrícula. El tamaño de píxel, los vecinos y los bordes se aplican al momento.</p>
+    </div>
+
+    <div id="tab-save" hidden>
+      <div class="field"><label for="saveName">Nombre</label><input id="saveName" type="text" placeholder="Mi ecosistema" maxlength="60"></div>
+      <label class="row" style="margin-bottom:10px"><input id="withGrid" type="checkbox" checked> Guardar también el dibujo actual de la cuadrícula</label>
+      <div class="row"><button id="saveBtn" class="main">Guardar</button></div>
+      <p id="msg" role="status"></p>
+      <p class="hint" id="where">Tus reglas guardadas:</p>
+      <ul class="saved" id="savedList"></ul>
+      <h3>Archivo</h3>
+      <div class="row">
+        <button id="exportBtn">Descargar archivo .json</button>
+        <button id="copyBtn">Copiar como texto</button>
+        <label class="row" style="color:inherit"><span class="chip" style="border:1px solid var(--line);border-radius:10px;padding:0 14px;cursor:pointer">Abrir archivo…</span><input id="importFile" type="file" accept=".json,application/json" hidden></label>
+      </div>
+      <p class="hint">También puedes pegar aquí un texto copiado antes:</p>
+      <textarea id="pasteBox" rows="3" style="width:100%;font:14px ui-monospace,monospace;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:inherit;padding:8px" aria-label="Pegar reglas"></textarea>
+      <button id="pasteBtn" style="margin-top:6px">Abrir texto pegado</button>
+    </div>
+  </aside>
+</main>
+
+<script src="sim.js"></script>
+<script src="presets.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const clone = o => JSON.parse(JSON.stringify(o));
+const PALETTE = ['#7cf29a', '#ff4d5e', '#3d8bff', '#ffd23f', '#c77dff', '#ff7a2f', '#2ee6d6', '#f3ead8'];
+const uid = () => 's' + Math.random().toString(36).slice(2, 8);
+
+let cfg, species, W, running = false, brush = 1, brushSize = 1, history = [], timer = 0;
+
+/* ---------- reglas: valores por defecto y etiquetas ---------- */
+const newRule = () => ({ c: { t: 'always', of: 'empty', op: 'ge', a: 1, b: 3 }, a: { t: 'move', dir: 'random', to: 'self', mode: 'repro' }, p: 100 });
+const COND = [['always', 'siempre'], ['nb', 'tiene vecinos'], ['age', 'su edad es'], ['hunger', 'lleva sin comer']];
+const OPS = [['ge', 'al menos'], ['le', 'como máximo'], ['eq', 'exactamente'], ['bt', 'entre']];
+const ACT = [['stay', 'se queda quieto'], ['move', 'se mueve'], ['repro', 'se multiplica'], ['eat', 'se come a'], ['become', 'se convierte en'], ['die', 'desaparece']];
+const DIR = [['random', 'al azar'], ['toward', 'hacia'], ['away', 'lejos de']];
+const MODE = [['repro', 'y nace una cría en su lugar'], ['move', 'y ocupa su lugar']];
+
+const opts = (list, v) => list.map(([k, l]) => `<option value="${k}"${k === v ? ' selected' : ''}>${esc(l)}</option>`).join('');
+const spOpts = (v, extra) => (extra || []).concat(species.map(s => [s.id, s.name])).map(([k, l]) => `<option value="${esc(k)}"${k === v ? ' selected' : ''}>${esc(l)}</option>`).join('');
+const num = (f, v, si, ri, max) => `<input type="number" min="0" ${max ? `max="${max}"` : ''} data-s="${si}" data-r="${ri}" data-f="${f}" value="${esc(v)}" aria-label="número">`;
+const sel = (f, html, si, ri, label) => `<select data-s="${si}" data-r="${ri}" data-f="${f}" aria-label="${label}">${html}</select>`;
+
+function ruleHTML(r, si, ri, n) {
+  const c = r.c, a = r.a;
+  let h = `<span class="w">Si</span>` + sel('c.t', opts(COND, c.t), si, ri, 'condición');
+  if (c.t !== 'always') {
+    if (c.t === 'nb') h += `<span class="w">de</span>` + sel('c.of', spOpts(c.of, [['self', 'su especie'], ['empty', 'huecos vacíos'], ['any', 'cualquier especie']]), si, ri, 'vecino');
+    h += sel('c.op', opts(OPS, c.op), si, ri, 'comparación') + num('c.a', c.a, si, ri);
+    if (c.op === 'bt') h += `<span class="w">y</span>` + num('c.b', c.b, si, ri);
+    if (c.t !== 'nb') h += `<span class="w">turnos</span>`;
+  }
+  h += `<span class="w">entonces</span>` + sel('a.t', opts(ACT, a.t), si, ri, 'acción');
+  if (a.t === 'move') {
+    h += sel('a.dir', opts(DIR, a.dir), si, ri, 'dirección');
+    if (a.dir !== 'random') h += sel('a.to', spOpts(a.to, [['self', 'su especie']]), si, ri, 'objetivo');
+  }
+  if (a.t === 'eat') h += sel('a.to', spOpts(a.to), si, ri, 'presa') + sel('a.mode', opts(MODE, a.mode), si, ri, 'modo');
+  if (a.t === 'become') h += sel('a.to', spOpts(a.to), si, ri, 'nueva especie');
+  h += `<span class="w">con</span>` + num('p', r.p, si, ri, 100) + `<span class="w">% de probabilidad</span>`;
+  h += `<span class="tools"><button class="icon" data-act="up" data-s="${si}" data-r="${ri}" aria-label="Subir regla"${ri ? '' : ' disabled'}>↑</button><button class="icon" data-act="down" data-s="${si}" data-r="${ri}" aria-label="Bajar regla"${ri < n - 1 ? '' : ' disabled'}>↓</button><button class="icon danger" data-act="delRule" data-s="${si}" data-r="${ri}" aria-label="Borrar regla">✕</button></span>`;
+  return `<div class="rule">${h}</div>`;
+}
+
+function renderSpecies() {
+  $('species').innerHTML = species.map((s, si) => `
+    <div class="sp">
+      <div class="row">
+        <input type="color" value="${esc(s.color)}" data-s="${si}" data-f="color" aria-label="Color">
+        <input type="text" value="${esc(s.name)}" data-s="${si}" data-f="name" aria-label="Nombre de la especie" maxlength="30">
+        <button class="icon danger" data-act="delSp" data-s="${si}" aria-label="Borrar especie">✕</button>
+      </div>
+      <div class="row" style="margin-top:8px"><label>Al repoblar, ocupa</label>${num('density', s.density, si, '', 100)}<span class="w">% de la cuadrícula</span></div>
+      <h3>Nacimiento espontáneo</h3>
+      <div class="row">
+        <label class="row" style="color:inherit"><input type="checkbox" data-s="${si}" data-f="birth.on"${s.birth.on ? ' checked' : ''}> Una celda vacía se convierte en ${esc(s.name)} si tiene entre</label>
+        ${num('birth.min', s.birth.min, si, '', 8)}<span class="w">y</span>${num('birth.max', s.birth.max, si, '', 8)}<span class="w">vecinos de su especie</span>
+      </div>
+      <h3>Reglas, en orden</h3>
+      ${s.rules.map((r, ri) => ruleHTML(r, si, ri, s.rules.length)).join('') || '<p class="hint">Sin reglas: se queda quieto para siempre.</p>'}
+      <button data-act="addRule" data-s="${si}">+ Añadir regla</button>
+    </div>`).join('');
+}
+
+function renderBrush() {
+  const items = [[0, 'Borrar', 'transparent']].concat(species.map((s, i) => [i + 1, s.name, s.color]));
+  $('brush').innerHTML = '<span class="w" style="color:var(--soft)">Pintar con</span>' + items.map(([v, n, c]) =>
+    `<button class="chip" data-brush="${v}" aria-pressed="${v === brush}"><i style="background:${esc(c)}"></i>${esc(n)}</button>`).join('') +
+    `<select id="bsize" aria-label="Tamaño del pincel">${opts([['1', 'Pincel 1'], ['3', 'Pincel 3'], ['7', 'Pincel 7']], String(brushSize))}</select>`;
+}
+
+function renderAll() { renderSpecies(); renderBrush(); renderLegend(); draw(); drawChart(); }
+
+/* ---------- mundo ---------- */
+function newWorld() {
+  W = Sim.makeWorld(cfg);
+  history = [];
+  sizeCanvas();
+}
+function sizeCanvas() {
+  const cv = $('cv');
+  cv.width = cfg.w * cfg.cell; cv.height = cfg.h * cfg.cell;
+}
+function populate() {
+  const g = W.grid;
+  for (let i = 0; i < g.length; i++) {
+    let r = Math.random() * 100, v = 0;
+    for (let s = 0; s < species.length; s++) { const d = +species[s].density || 0; if (r < d) { v = s + 1; break; } r -= d; }
+    g[i] = v;
+  }
+  W.age.fill(0); W.hunger.fill(0); W.gen = 0; history = [];
+  record(); draw(); drawChart(); persistSoon();
+}
+
+const rgb = hex => { const n = parseInt(String(hex).slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
+const off = document.createElement('canvas');
+function draw() {
+  const cv = $('cv'), ctx = cv.getContext('2d'), { w, h } = W;
+  off.width = w; off.height = h;
+  const oc = off.getContext('2d'), img = oc.createImageData(w, h), d = img.data;
+  const cols = [rgb(cfg.bg)].concat(species.map(s => rgb(s.color)));
+  for (let i = 0, g = W.grid; i < g.length; i++) {
+    const c = cols[g[i]] || cols[0], o = i * 4;
+    d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255;
+  }
+  oc.putImageData(img, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(off, 0, 0, cv.width, cv.height);
+  if (cfg.lines && cfg.cell >= 4) {
+    ctx.strokeStyle = 'rgba(128,128,128,.25)'; ctx.lineWidth = 1; ctx.beginPath();
+    for (let x = 0; x <= w; x++) { ctx.moveTo(x * cfg.cell + .5, 0); ctx.lineTo(x * cfg.cell + .5, cv.height); }
+    for (let y = 0; y <= h; y++) { ctx.moveTo(0, y * cfg.cell + .5); ctx.lineTo(cv.width, y * cfg.cell + .5); }
+    ctx.stroke();
+  }
+  $('gen').textContent = 'Gen. ' + W.gen;
+}
+
+function record() {
+  history.push(Sim.census(W, species.length));
+  if (history.length > 400) history.shift();
+  renderLegend();
+}
+function renderLegend() {
+  const c = history[history.length - 1] || Sim.census(W, species.length);
+  $('legend').innerHTML = species.map((s, i) => `<span><i style="width:12px;height:12px;border-radius:2px;background:${esc(s.color)};display:inline-block"></i>${esc(s.name)} <b>${c[i + 1] || 0}</b></span>`).join('') || '<span class="hint">Añade una especie para empezar.</span>';
+}
+function drawChart() {
+  const cv = $('chart'), wpx = cv.clientWidth || 600, hpx = cv.clientHeight || 120, dpr = devicePixelRatio || 1;
+  cv.width = wpx * dpr; cv.height = hpx * dpr;
+  const ctx = cv.getContext('2d'); ctx.scale(dpr, dpr); ctx.clearRect(0, 0, wpx, hpx);
+  if (history.length < 2) return;
+  let max = 1;
+  for (const c of history) for (let i = 1; i < c.length; i++) max = Math.max(max, c[i]);
+  ctx.lineWidth = 2;
+  species.forEach((s, i) => {
+    ctx.strokeStyle = s.color; ctx.beginPath();
+    history.forEach((c, x) => {
+      const px = x / (history.length - 1) * (wpx - 8) + 4, py = hpx - 6 - (c[i + 1] || 0) / max * (hpx - 12);
+      x ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+    });
+    ctx.stroke();
+  });
+}
+
+function tick() {
+  Sim.step(W, species);
+  record(); draw(); drawChart();
+}
+function loop() {
+  if (!running) return;
+  tick();
+  timer = setTimeout(loop, 1000 / +$('speed').value);
+}
+function setRunning(on) {
+  running = on;
+  $('play').textContent = on ? '❚❚ Pausar' : '▶ Iniciar';
+  clearTimeout(timer);
+  if (on) loop(); else persistSoon();
+}
+
+/* ---------- pintar ---------- */
+let painting = false;
+function paintAt(e) {
+  const cv = $('cv'), r = cv.getBoundingClientRect();
+  const x = Math.floor((e.clientX - r.left) / r.width * cfg.w), y = Math.floor((e.clientY - r.top) / r.height * cfg.h);
+  const k = (brushSize - 1) / 2;
+  for (let dy = -k; dy <= k; dy++) for (let dx = -k; dx <= k; dx++) {
+    const X = x + dx, Y = y + dy;
+    if (X < 0 || Y < 0 || X >= cfg.w || Y >= cfg.h) continue;
+    const i = Y * cfg.w + X;
+    W.grid[i] = brush; W.age[i] = 0; W.hunger[i] = 0;
+  }
+  draw();
+}
+$('cv').addEventListener('pointerdown', e => { painting = true; $('cv').setPointerCapture(e.pointerId); paintAt(e); });
+$('cv').addEventListener('pointermove', e => { if (painting) paintAt(e); });
+addEventListener('pointerup', () => { if (painting) { painting = false; history.length ? (history[history.length - 1] = Sim.census(W, species.length)) : record(); renderLegend(); persistSoon(); } });
+
+$('brush').addEventListener('click', e => {
+  const b = e.target.closest('[data-brush]');
+  if (b) { brush = +b.dataset.brush; renderBrush(); }
+});
+$('brush').addEventListener('change', e => { if (e.target.id === 'bsize') brushSize = +e.target.value; });
+
+/* ---------- editar especies y reglas ---------- */
+function setPath(obj, path, v) { const p = path.split('.'); let o = obj; while (p.length > 1) o = o[p.shift()]; o[p[0]] = v; }
+const STRUCT = ['c.t', 'c.op', 'a.t', 'a.dir'];
+function onEdit(e, final) {
+  const el = e.target, f = el.dataset.f;
+  if (!f) return;
+  const s = species[+el.dataset.s];
+  const target = el.dataset.r !== undefined && el.dataset.r !== '' ? s.rules[+el.dataset.r] : s;
+  let v = el.type === 'checkbox' ? el.checked : el.value;
+  if (el.type === 'number') { v = Math.max(0, +v || 0); if (f === 'p') v = Math.min(100, v); }
+  setPath(target, f, v);
+  if (f === 'a.t' && ['eat', 'become'].includes(v) && !species.some(x => x.id === target.a.to)) target.a.to = (species.find(x => x !== s) || s).id;
+  if (f === 'color') { renderBrush(); renderLegend(); draw(); drawChart(); }
+  if (final && (f === 'name' || STRUCT.includes(f))) renderAll();
+  persistSoon();
+}
+$('species').addEventListener('input', e => onEdit(e, false));
+$('species').addEventListener('change', e => onEdit(e, true));
+$('species').addEventListener('click', e => {
+  const b = e.target.closest('[data-act]');
+  if (!b) return;
+  const si = +b.dataset.s, ri = +b.dataset.r, s = species[si], act = b.dataset.act;
+  if (act === 'addRule') s.rules.push(newRule());
+  if (act === 'delRule') s.rules.splice(ri, 1);
+  if (act === 'up' && ri > 0) [s.rules[ri - 1], s.rules[ri]] = [s.rules[ri], s.rules[ri - 1]];
+  if (act === 'down' && ri < s.rules.length - 1) [s.rules[ri + 1], s.rules[ri]] = [s.rules[ri], s.rules[ri + 1]];
+  if (act === 'delSp') {
+    if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = '¿Borrar?'; b.style.minWidth = '6em'; return; }
+    species.splice(si, 1);
+    const g = W.grid;
+    for (let i = 0; i < g.length; i++) if (g[i] === si + 1) g[i] = 0; else if (g[i] > si + 1) g[i]--;
+    history = []; record();
+    if (brush > species.length) brush = 0;
+  }
+  renderAll(); persistSoon();
+});
+$('addSp').onclick = () => {
+  const n = species.length;
+  species.push({ id: uid(), name: 'Especie ' + (n + 1), color: PALETTE[n % PALETTE.length], density: 10, birth: { on: false, min: 3, max: 3 }, rules: [newRule()] });
+  history = []; record(); renderAll(); persistSoon();
+};
+
+/* ---------- controles ---------- */
+$('play').onclick = () => setRunning(!running);
+$('stepBtn').onclick = () => { setRunning(false); tick(); };
+$('rand').onclick = populate;
+$('clear').onclick = () => { W.grid.fill(0); W.age.fill(0); W.hunger.fill(0); W.gen = 0; history = []; record(); draw(); drawChart(); persistSoon(); };
+
+document.querySelector('.tabs').addEventListener('click', e => {
+  const b = e.target.closest('[data-tab]');
+  if (!b) return;
+  for (const t of document.querySelectorAll('[data-tab]')) { t.setAttribute('aria-selected', t === b); $('tab-' + t.dataset.tab).hidden = t !== b; }
+});
+
+$('preset').innerHTML = Presets.map((p, i) => `<option value="${i}">${esc(p.name)}</option>`).join('');
+$('loadPreset').onclick = () => {
+  const p = Presets[+$('preset').value];
+  applyData({ cfg: p.cfg, species: p.species }); populate();
+  say('Cargado: ' + p.name + '. ' + p.note);
+};
+
+function syncWorldForm() {
+  $('w').value = cfg.w; $('h').value = cfg.h; $('cell').value = cfg.cell; $('cellv').textContent = cfg.cell + ' px';
+  $('neigh').value = cfg.neigh; $('wrap').value = cfg.wrap ? '1' : '0'; $('bg').value = cfg.bg; $('lines').value = cfg.lines ? '1' : '0';
+}
+$('cell').oninput = () => { cfg.cell = +$('cell').value; $('cellv').textContent = cfg.cell + ' px'; sizeCanvas(); draw(); persistSoon(); };
+$('neigh').onchange = $('wrap').onchange = () => { cfg.neigh = $('neigh').value; cfg.wrap = $('wrap').value === '1'; Sim.setNeighbors(W, cfg.neigh, cfg.wrap); persistSoon(); };
+$('bg').oninput = () => { cfg.bg = $('bg').value; draw(); persistSoon(); };
+$('lines').onchange = () => { cfg.lines = $('lines').value === '1'; draw(); persistSoon(); };
+$('applySize').onclick = () => {
+  cfg.w = Math.min(400, Math.max(5, +$('w').value || 60)); cfg.h = Math.min(400, Math.max(5, +$('h').value || 40));
+  syncWorldForm(); newWorld(); record(); draw(); drawChart(); persistSoon();
+};
+
+/* ---------- guardar y abrir ---------- */
+function snapshot(withGrid) {
+  const d = { app: 'vida-en-pixeles', v: 1, cfg: clone(cfg), species: clone(species) };
+  if (withGrid) d.grid = { w: W.w, h: W.h, rle: Sim.encode(W.grid) };
+  return d;
+}
+function applyData(d) {
+  if (!d || !Array.isArray(d.species) || !d.cfg) throw new Error('No parece un archivo de reglas');
+  setRunning(false);
+  const c = d.cfg;
+  cfg = { w: Math.min(400, Math.max(5, +c.w || 80)), h: Math.min(400, Math.max(5, +c.h || 60)), cell: Math.min(30, Math.max(2, +c.cell || 8)), neigh: c.neigh === 'vn' ? 'vn' : 'moore', wrap: c.wrap !== false, bg: /^#[0-9a-f]{6}$/i.test(c.bg) ? c.bg : '#101410', lines: !!c.lines };
+  species = d.species.slice(0, 250).map((s, i) => ({
+    id: String(s.id || uid()), name: String(s.name || 'Especie ' + (i + 1)).slice(0, 30),
+    color: /^#[0-9a-f]{6}$/i.test(s.color) ? s.color : PALETTE[i % PALETTE.length],
+    density: Math.max(0, +s.density || 0), birth: Object.assign({ on: false, min: 3, max: 3 }, s.birth),
+    rules: (s.rules || []).map(r => ({ c: Object.assign(newRule().c, r.c), a: Object.assign(newRule().a, r.a), p: Math.min(100, Math.max(0, +r.p || 0)) }))
+  }));
+  newWorld();
+  if (d.grid && d.grid.w === cfg.w && d.grid.h === cfg.h) {
+    const g = Sim.decode(d.grid.rle, cfg.w * cfg.h);
+    for (let i = 0; i < g.length; i++) if (g[i] > species.length) g[i] = 0;
+    W.grid.set(g);
+  }
+  if (brush > species.length) brush = 1;
+  syncWorldForm(); record(); renderAll();
+}
+let msgT = 0;
+function say(t) { $('msg').textContent = t; clearTimeout(msgT); msgT = setTimeout(() => ($('msg').textContent = ''), 6000); }
+
+// Almacén: en tu cuenta de Claude si está disponible; si no, en este navegador.
+const local = {
+  where: 'Guardadas en este navegador',
+  async list() { try { return JSON.parse(localStorage.getItem('vida.saved') || '[]'); } catch { return []; } },
+  async put(item) { const l = await this.list(); const i = l.findIndex(x => x.id === item.id); i >= 0 ? (l[i] = item) : l.push(item); localStorage.setItem('vida.saved', JSON.stringify(l)); },
+  async del(id) { localStorage.setItem('vida.saved', JSON.stringify((await this.list()).filter(x => x.id !== id))); }
+};
+let store = local;
+const slug = n => n.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'reglas';
+
+async function refreshList() {
+  $('where').textContent = store.where + ':';
+  let l = [];
+  try { l = await store.list(); } catch (e) { say('No se pudo leer la lista: ' + e.message); }
+  l.sort((a, b) => b.saved - a.saved);
+  $('savedList').innerHTML = l.map(x => `<li data-id="${esc(x.id)}"><span>${esc(x.name)}<small>${esc(new Date(x.saved).toLocaleString('es'))}</small></span><button data-open>Abrir</button><button class="danger" data-del>Borrar</button></li>`).join('') || '<li><span class="hint">Todavía no has guardado nada.</span></li>';
+  $('savedList').items = l;
+}
+$('saveBtn').onclick = async () => {
+  const name = $('saveName').value.trim() || 'Sin nombre';
+  try {
+    await store.put({ id: slug(name), name, saved: Date.now(), data: JSON.stringify(snapshot($('withGrid').checked)) });
+    say('Guardado como «' + name + '».'); refreshList();
+  } catch (e) { say('No se pudo guardar: ' + e.message); }
+};
+$('savedList').addEventListener('click', async e => {
+  const li = e.target.closest('li[data-id]');
+  if (!li) return;
+  const item = ($('savedList').items || []).find(x => x.id === li.dataset.id);
+  if (!item) return;
+  if (e.target.matches('[data-open]')) {
+    try { applyData(JSON.parse(item.data)); $('saveName').value = item.name; say('Abierto: ' + item.name); persistSoon(); } catch (err) { say('No se pudo abrir: ' + err.message); }
+  }
+  if (e.target.matches('[data-del]')) {
+    if (!e.target.dataset.sure) { e.target.dataset.sure = 1; e.target.textContent = '¿Seguro?'; return; }
+    try { await store.del(item.id); say('Borrado.'); refreshList(); } catch (err) { say('No se pudo borrar: ' + err.message); }
+  }
+});
+
+const fileName = () => slug($('saveName').value.trim() || 'reglas') + '.json';
+const text = () => JSON.stringify(snapshot($('withGrid').checked), null, 1);
+let downloads = null;
+$('exportBtn').onclick = async () => {
+  if (!downloads) { say('Descargar no está disponible aquí. Usa «Copiar como texto».'); return; }
+  try { await downloads.save({ filename: fileName(), data: text() }); say('Archivo listo: ' + fileName()); }
+  catch (e) { say('No se descargó el archivo.'); }
+};
+$('copyBtn').onclick = async () => {
+  try { await navigator.clipboard.writeText(text()); say('Copiado. Pégalo donde quieras guardarlo.'); }
+  catch { $('pasteBox').value = text(); $('pasteBox').select(); say('Selecciona el texto de la caja y cópialo.'); }
+};
+$('importFile').onchange = async e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  try { applyData(JSON.parse(await f.text())); say('Abierto: ' + f.name); persistSoon(); } catch (err) { say('No se pudo abrir: ' + err.message); }
+  e.target.value = '';
+};
+$('pasteBtn').onclick = () => {
+  try { applyData(JSON.parse($('pasteBox').value)); say('Reglas abiertas.'); persistSoon(); } catch (err) { say('El texto no es válido: ' + err.message); }
+};
+
+/* ---------- sesión: recuerda dónde lo dejaste ---------- */
+let pT = 0;
+function persistSoon() { clearTimeout(pT); pT = setTimeout(() => { try { localStorage.setItem('vida.last', JSON.stringify(snapshot(true))); } catch {} }, 600); }
+window.claude?.hot?.snapshot?.(() => Object.assign(snapshot(true), { gen: W.gen }));
+
+function start(data) {
+  let d = data && data.species ? data : null;
+  if (!d) try { d = JSON.parse(localStorage.getItem('vida.last') || 'null'); } catch {}
+  try { if (d) { applyData(d); if (d.gen) W.gen = d.gen; draw(); } else throw 0; }
+  catch { const p = Presets[1]; applyData({ cfg: p.cfg, species: p.species }); $('preset').value = 1; populate(); }
+  refreshList();
+}
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+new ResizeObserver(drawChart).observe($('chart'));
+
+(async () => {
+  const use = window.claude?.use;
+  if (!use) return;
+  try { downloads = await use('downloads'); } catch {}
+  $('exportBtn').hidden = !downloads;
+  try {
+    const db = await use('db'), user = await use('user');
+    if (!db || !user) return;
+    const me = await user.id(), base = 'data/users/' + me;
+    store = {
+      where: 'Guardadas en tu cuenta (las verás desde cualquier dispositivo)',
+      async list() { const q = await db.collection(base).get(); return q.docs.map(d => Object.assign({ id: d.id }, d.data())); },
+      async put(item) { const { id, ...rest } = item; await db.doc(base + '/' + id).set(rest); },
+      async del(id) { await db.doc(base + '/' + id).delete(); }
+    };
+    refreshList();
+  } catch {}
+})();
+}
+</script>
+</body>
+</html>
